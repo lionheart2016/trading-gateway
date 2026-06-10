@@ -1,0 +1,221 @@
+<callout emoji="📝" background-color="light-blue" border-color="blue">
+  <p><span text-color="blue"><b>适配器模块</b> 提供了对接多个交易商（Alpaca、Binance、OANDA、Saxo、Tektii、Mock）的统一接口抽象，每个适配器均实现 <code>TradingAdapter</code> 和 <code>WebSocketProvider</code> 两大核心 trait，确保交易逻辑与提供商实现解耦。</span></p>
+</callout>
+
+<h1>五、适配器模块</h1>
+
+<table>
+  <colgroup>
+    <col width="110"/>
+    <col width="210"/>
+    <col width="280"/>
+    <col width="310"/>
+  </colgroup>
+  <thead>
+    <tr>
+      <th background-color="light-gray">适配器</th>
+      <th background-color="light-gray">crate</th>
+      <th background-color="light-gray">凭证要求</th>
+      <th background-color="light-gray">独特特性</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>Alpaca</b></td>
+      <td><code>tektii-gateway-alpaca</code></td>
+      <td><code>ALPACA_API_KEY</code>、<code>ALPACA_API_SECRET</code></td>
+      <td>支持 IEX/实时数据源，<code>position_qty</code> 字段</td>
+    </tr>
+    <tr>
+      <td><b>Binance Spot</b></td>
+      <td><code>tektii-gateway-binance</code></td>
+      <td><code>BINANCE_API_KEY</code>、<code>BINANCE_API_SECRET</code></td>
+      <td>HMAC-SHA256 签名认证</td>
+    </tr>
+    <tr>
+      <td><b>OANDA</b></td>
+      <td><code>tektii-gateway-oanda</code></td>
+      <td><code>OANDA_API_KEY</code>、<code>OANDA_ACCOUNT_ID</code></td>
+      <td>需要共享 <code>event_tx</code> 发送 fill 事件</td>
+    </tr>
+    <tr>
+      <td><b>Saxo</b></td>
+      <td><code>tektii-gateway-saxo</code></td>
+      <td><code>SAXO_APP_KEY</code>、<code>SAXO_APP_SECRET</code>、<code>SAXO_ACCOUNT_KEY</code></td>
+      <td>OAuth2 令牌刷新，更复杂的凭证结构</td>
+    </tr>
+    <tr>
+      <td><b>Tektii</b></td>
+      <td><code>tektii-gateway-tektii</code></td>
+      <td><code>TEKTII_ENGINE_URL</code>、<code>TEKTII_ENGINE_WS_URL</code></td>
+      <td>回测引擎，ACK 桥接用于时间同步</td>
+    </tr>
+    <tr>
+      <td><b>Mock</b></td>
+      <td><code>tektii-gateway-mock</code></td>
+      <td>无需凭证</td>
+      <td>合成数据，默认订阅 <code>AAPL/MSFT/BTCUSD/EURUSD</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<callout emoji="✅" background-color="light-green" border-color="green">
+  <p><span text-color="green">每个适配器都实现了以下两个核心 trait：</span></p>
+  <ul>
+    <li><b>TradingAdapter</b> — 处理 REST API 调用</li>
+    <li><b>WebSocketProvider</b> — 处理实时数据流</li>
+  </ul>
+</callout>
+
+<hr/>
+
+<h1>六、关键接口与类</h1>
+
+<p>本节详细介绍系统中与适配器模块交互的核心接口与类。</p>
+
+<h2>6.1 TradingAdapter trait</h2>
+
+<p>核心交易适配器接口，定义在 <code>crates/core/src/adapter/mod.rs</code>。所有适配器必须实现此 trait。</p>
+
+<callout emoji="💡" background-color="light-yellow" border-color="yellow">
+  <p><span text-color="yellow"><b>关键方法如下表所示：</b></span></p>
+</callout>
+
+<table>
+  <colgroup>
+    <col width="350"/>
+    <col width="500"/>
+  </colgroup>
+  <thead>
+    <tr>
+      <th background-color="light-gray">方法签名</th>
+      <th background-color="light-gray">说明</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>get_account() → Account</code></td><td>获取账户信息</td></tr>
+    <tr><td><code>submit_order(request) → OrderHandle</code></td><td>提交新订单</td></tr>
+    <tr><td><code>get_order(order_id) → Order</code></td><td>查询订单</td></tr>
+    <tr><td><code>get_orders(params) → Vec[Order]</code></td><td>列出订单</td></tr>
+    <tr><td><code>get_order_history(params) → Vec[Order]</code></td><td>获取订单历史</td></tr>
+    <tr><td><code>modify_order(order_id, request) → ModifyOrderResult</code></td><td>修改订单</td></tr>
+    <tr><td><code>cancel_order(order_id) → CancelOrderResult</code></td><td>取消订单</td></tr>
+    <tr><td><code>cancel_all_orders(symbol) → CancelAllResult</code></td><td>取消所有订单</td></tr>
+    <tr><td><code>get_trades(params) → Vec[Trade]</code></td><td>获取交易历史</td></tr>
+    <tr><td><code>get_positions(symbol) → Vec[Position]</code></td><td>获取持仓</td></tr>
+    <tr><td><code>get_position(position_id) → Position</code></td><td>获取单个持仓</td></tr>
+    <tr><td><code>close_position(position_id, request) → OrderHandle</code></td><td>平仓</td></tr>
+    <tr><td><code>close_all_positions(symbol) → Vec[OrderHandle]</code></td><td>全部平仓</td></tr>
+    <tr><td><code>get_quote(symbol) → Quote</code></td><td>获取行情</td></tr>
+    <tr><td><code>get_bars(symbol, params) → Vec[Bar]</code></td><td>获取K线</td></tr>
+    <tr><td><code>get_capabilities() → Capabilities</code></td><td>获取提供商能力</td></tr>
+    <tr><td><code>get_connection_status() → ConnectionStatus</code></td><td>连接状态</td></tr>
+    <tr><td><code>circuit_breaker_status() → Option[CircuitBreakerSnapshot]</code></td><td>断路器状态</td></tr>
+  </tbody>
+</table>
+
+<h2>6.2 EventRouter</h2>
+
+<p>定义在 <code>crates/core/src/events/router.rs</code>。每个适配器拥有自己的 EventRouter 实例。</p>
+
+<callout emoji="⚡" background-color="light-blue" border-color="blue">
+  <p><span text-color="blue"><b>核心职责：</b></span></p>
+  <ol>
+    <li><b>StateManager 更新</b>：维护订单/持仓缓存</li>
+    <li><b>ExitHandler 路由</b>：将成交事件路由到退出管理器</li>
+    <li><b>事件广播</b>：将标准化事件推送给已连接策略</li>
+  </ol>
+</callout>
+
+<p><b>关键方法：</b></p>
+
+<table>
+  <colgroup>
+    <col width="380"/>
+    <col width="420"/>
+  </colgroup>
+  <thead>
+    <tr>
+      <th background-color="light-gray">方法</th>
+      <th background-color="light-gray">说明</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>handle_order_event(event, order, parent_order_id)</code></td><td>处理订单事件</td></tr>
+    <tr><td><code>handle_position_event(event, position)</code></td><td>处理持仓事件</td></tr>
+    <tr><td><code>handle_connection_event(event, error)</code></td><td>处理连接事件</td></tr>
+    <tr><td><code>synthesize_position_from_fill(order, position_qty)</code></td><td>从成交合成持仓事件</td></tr>
+    <tr><td><code>reconcile_after_reconnect()</code></td><td>重连后的状态同步</td></tr>
+  </tbody>
+</table>
+
+<callout emoji="⚠️" background-color="light-yellow" border-color="yellow">
+  <p><span text-color="yellow"><b>事件处理顺序保证：</b></span></p>
+  <ol>
+    <li>StateManager 先于 ExitHandler 更新</li>
+    <li>ExitHandler 在成交广播前完成</li>
+    <li>Bracket 事件在母单成交后广播</li>
+  </ol>
+</callout>
+
+<h2>6.3 ExitHandler</h2>
+
+<p>定义在 <code>crates/core/src/exit_management/</code>。管理止损（SL）和止盈（TP）订单。</p>
+
+<callout emoji="🔧" background-color="light-gray" border-color="gray">
+  <p><b>关键能力：</b></p>
+  <ul>
+    <li>注册带 SL/TP 的订单</li>
+    <li>成交检测后自动放置退出订单</li>
+    <li>断路器机制：失败达到阈值后暂停放置</li>
+    <li>TTL 清理：超时的退出订单自动清除</li>
+    <li>状态持久化：重启后从快照恢复</li>
+  </ul>
+</callout>
+
+<h2>6.4 TrailingStopHandler</h2>
+
+<p>定义在 <code>crates/core/src/trailing_stop/</code>。管理跟踪止损订单。</p>
+
+<callout emoji="🎯" background-color="light-blue" border-color="blue">
+  <p><span text-color="blue"><b>核心组件：</b></span></p>
+  <ul>
+    <li><b>WebSocketPriceSource</b>：从实时行情流获取价格</li>
+    <li><b>AdapterStopOrderExecutor</b>：执行止损订单</li>
+    <li><b>TrailingStopHandler</b>：核心处理逻辑</li>
+  </ul>
+</callout>
+
+<h2>6.5 ProviderRegistry</h2>
+
+<p>定义在 <code>crates/core/src/websocket/registry.rs</code>。管理所有已注册的 WebSocket 提供商连接。</p>
+
+<callout emoji="📋" background-color="light-gray" border-color="gray">
+  <p><b>职责：</b></p>
+  <ul>
+    <li>注册/注销提供商</li>
+    <li>管理事件路由器</li>
+    <li>管理价格源</li>
+    <li>位置合成任务</li>
+  </ul>
+</callout>
+
+<h2>6.6 GatewayState</h2>
+
+<p>定义在 <code>crates/core/src/api/state.rs</code>。API 状态共享对象。</p>
+
+<callout emoji="🏗️" background-color="light-gray" border-color="gray">
+  <p><b>持有：</b> <code>AdapterRegistry</code>、<code>WsConnectionManager</code>、<code>ProviderRegistry</code>、<code>ExitHandlerRegistry</code>、<code>CorrelationStore</code>、API Key</p>
+</callout>
+
+<h2>6.7 GatewayConfig</h2>
+
+<p>定义在 <code>crates/core/src/config/</code>。从环境变量加载配置。</p>
+
+<callout emoji="⚙️" background-color="light-gray" border-color="gray">
+  <p><b>关键配置项：</b> <code>host</code>、<code>port</code>、<code>api_key</code>、<code>subscriptions</code>、reconnection 参数、<code>sl_tp_ttl_hours</code>、<code>exit_state_file</code></p>
+</callout>
+
+<h2>6.8 ProviderCapabilities trait</h2>
+
+<p>描述提供商能力：是否支持 bracket 订单、OCO 订单、OTO 订单等。</p>
